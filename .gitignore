@@ -1,0 +1,7 @@
+.tools/
+build/
+node_modules/
+*.exe
+*.obj
+*.pdb
+.DS_Store

@@ -1,0 +1,261 @@
+import { loadWasmEngine, FallbackEngine } from './engine.js';
+import { createRenderer } from './renderer.js';
+import { AudioController, FeatureTracker, analyzeTrack } from './audio.js';
+import { parseLyrics, lyricIndex } from './lyrics.js';
+import { Choreography } from './choreography.js';
+
+const $=id=>document.getElementById(id);
+const root=$('experience'), media=$('audio'), audio=new AudioController(media);
+const tracker=new FeatureTracker(), score=new Choreography();
+let engine,renderer, aspect=1, width=1,height=1,dpr=1, quality=1;
+let config={newYearEvent:{enabled:true,triggerTime:null,duration:8,buildUp:5}};
+let lyrics=[], lyricEnabled=true, lastLyric=-2, track=null, suggested=null, analysisId=0, analyzing=false;
+let playing=false, paused=false, ending=false, ended=false, clock=0, endClock=0, lastFrame=0;
+let previewTime=0, nextPreview=0, previewIndex=0, lastIdle=0, frameAverage=16, qualityClock=0, recoveryClock=0;
+let ownedFullscreen=false, renderDirty=true;
+
+fetch('/config/experience.json').then(r=>r.ok?r.json():null).then(v=>{
+  if(v?.newYearEvent) config={newYearEvent:{...config.newYearEvent,...v.newYearEvent}};
+}).catch(()=>{});
+
+function eventConfig() {
+  const e=config.newYearEvent, input=$('trigger').value.trim();
+  const trigger=input!==''?Number(input):Number.isFinite(e.triggerTime)?e.triggerTime:suggested;
+  return {...e,triggerTime:Number.isFinite(trigger)&&trigger>=0?trigger:null,
+    duration:Math.max(1,Number(e.duration)||8),buildUp:Math.max(1,Number(e.buildUp)||5)};
+}
+function resize() {
+  width=Math.max(1,root.clientWidth); height=Math.max(1,root.clientHeight); aspect=width/height;
+  const scale={[-1]:.65,0:.85,1:1.5,2:2}[quality];
+  dpr=Math.min(window.devicePixelRatio||1,scale,Math.sqrt(3200000/(width*height)));
+  const stars=$('stars'); stars.width=Math.round(width*dpr); stars.height=Math.round(height*dpr);
+  const c=stars.getContext('2d'); c.scale(dpr,dpr);
+  let seed=8126;
+  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<Math.min(420,width*height/3700);i++) {
+    const x=rand()*width,y=rand()*height*.86,r=.35+rand()**3*1.05;
+    c.fillStyle=`rgba(${rand()>.7?'244,210,160':'198,216,255'},${.15+rand()*.45})`;
+    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  }
+  if(renderer) {
+    try { renderer.resize(width,height,dpr); }
+    catch(e) { console.warn('Switching renderer',e); switchToCanvas(); }
+  }
+  if(engine) { engine.resize(aspect); engine.limit(quality<=0?2400:quality===1?9000:16000); }
+  if(engine && !playing) seedPreview();
+  renderDirty=true;
+}
+function switchToCanvas() {
+  const old=$('fireworks'),fresh=old.cloneNode(); old.replaceWith(fresh);
+  renderer=createRenderer(fresh,true); bindSky(); renderer.resize(width,height,dpr);
+  updateStatus();
+}
+function updateStatus() {
+  $('engine-status').textContent=`${renderer?.name||'RENDERER'} / ${engine?.name||'ENGINE'}`.toUpperCase();
+}
+function bindSky() {
+  const sky=$('fireworks');
+  sky.addEventListener('webglcontextlost',e=>{e.preventDefault(); switchToCanvas();});
+  sky.addEventListener('pointerdown',e=>{
+    if(!playing||paused||ending||!engine) return;
+    const rect=sky.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.height,y=1-(e.clientY-rect.top)/rect.height;
+    engine.burst(Math.floor(Math.random()*4),x,y,Math.floor(Math.random()*5),1.05);
+    wakeControls();
+  });
+}
+function seedPreview() {
+  if(!engine) return;
+  engine.reset(1742); engine.resize(aspect);
+  // Pre-roll a small composition so the first frame already contains a sky show.
+  if(aspect<.9) {
+    engine.burst(1,aspect*.69,.84,1,.55);
+    for(let i=0;i<6;i++) engine.step(.05);
+    engine.burst(0,aspect*.27,.93,0,.35);
+    previewTime=0; nextPreview=2.1; previewIndex=0; return;
+  }
+  engine.burst(1,aspect*.74,.66,1,.98);
+  for(let i=0;i<8;i++) engine.step(.05);
+  engine.burst(3,aspect*.89,.43,2,.68);
+  for(let i=0;i<4;i++) engine.step(.05);
+  engine.burst(0,aspect*.57,.84,0,.58);
+  previewTime=0; nextPreview=2.1; previewIndex=0;
+}
+async function init() {
+  renderer=createRenderer($('fireworks')); bindSky();
+  try { engine=await loadWasmEngine(); }
+  catch(e) { console.warn('Using JavaScript engine',e); engine=new FallbackEngine(); }
+  resize(); seedPreview(); updateStatus();
+  new ResizeObserver(resize).observe(root);
+  requestAnimationFrame(frame);
+}
+function frame(now) {
+  const elapsed=lastFrame?(now-lastFrame)/1000:1/60;
+  const dt=Math.min(.06,elapsed); lastFrame=now;
+  if(!engine) return;
+  if(!paused) {
+    if(!playing) {
+      previewTime+=dt;
+      if(previewTime>=nextPreview) {
+        const points=[[.75,.69,1,1],[.91,.48,3,2],[.60,.81,0,0],[.82,.76,2,1],[.68,.53,1,3]];
+        const [x,y,type,palette]=points[previewIndex++%points.length];
+        engine.spawn(type,aspect*x,y,palette,1.12); nextPreview=previewTime+1.8;
+      }
+      engine.step(dt);
+    } else {
+      if(!track&&!ending) { clock+=dt; if(clock>=60) finishPlayback(); }
+      if(ending) {
+        endClock+=dt;
+        if(endClock>2.5) {
+          paused=true; ended=true; wakeControls();
+          $('pause').textContent='▶'; $('pause').setAttribute('aria-label','Replay');
+          $('mode-label').textContent='SHOW COMPLETE';
+        }
+      }
+      const t=track?(Number.isFinite(media.currentTime)?media.currentTime:0):clock;
+      const duration=track?media.duration:60;
+      if(!ending) {
+        const features=track?tracker.update(audio.read(),t,dt):null;
+        const event=eventConfig();
+        // Silent mode is an authored 60-second demonstration.
+        if(!track && event.triggerTime===null && event.enabled) event.triggerTime=42;
+        const result=score.update(t,features,event,duration,aspect);
+        for(const q of result.cues) engine.spawn(q.type,q.x,q.y,q.palette,q.power);
+        $('new-year').classList.toggle('visible',result.showTitle);
+      } else $('new-year').classList.remove('visible');
+      engine.step(dt); updateTimeline(t,duration);
+    }
+    renderer.draw(engine.vertices(),engine.count(),dt); renderDirty=false;
+  } else if(renderDirty) {
+    renderer.draw(engine.vertices(),engine.count(),dt); renderDirty=false;
+  }
+  if(playing && !paused && now-lastIdle>3200 && !root.classList.contains('idle') && !root.querySelector(':focus-visible')) root.classList.add('idle');
+  // Lower quality after sustained slow frames, with a long recovery window.
+  if(elapsed>0) frameAverage+=(elapsed*1000-frameAverage)*.025;
+  qualityClock+=Math.min(elapsed,.25);
+  if(frameAverage<19) recoveryClock+=Math.min(elapsed,.25); else recoveryClock=0;
+  if(qualityClock>2.5) {
+    if(frameAverage>26 && quality>-1) { quality--; recoveryClock=0; resize(); }
+    else if(recoveryClock>25 && quality<2) { quality++; recoveryClock=0; resize(); }
+    qualityClock=0;
+  }
+  requestAnimationFrame(frame);
+}
+function wakeControls() { lastIdle=performance.now(); root.classList.remove('idle'); }
+function format(t) { t=Math.max(0,Math.floor(t||0)); return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`; }
+function updateTimeline(t,duration) {
+  if(Number.isFinite(duration) && duration>0) {
+    $('seek').max=duration; $('seek').value=Math.min(t,duration);
+  }
+  $('time').textContent=format(t);
+  const i=lyricIndex(lyrics,t);
+  if(i!==lastLyric) {
+    lastLyric=i;
+    $('lyric-current').textContent=i>=0?lyrics[i].text:'';
+    $('lyric-next').textContent=lyrics[i+1]?.text||'';
+    $('lyric-current').animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:400});
+  }
+  $('lyrics').classList.toggle('visible',lyricEnabled && i>=0);
+}
+function resetShow() {
+  engine.reset(9871); engine.resize(aspect); tracker.reset(); score.reset();
+  clock=0; endClock=0; ending=false; ended=false; lastLyric=-2;
+  $('new-year').classList.remove('visible'); lastFrame=0; renderDirty=true;
+}
+async function begin(replay=false) {
+  if(!engine||analyzing) return;
+  if(replay||!playing) { resetShow(); if(track) media.currentTime=0; }
+  if(!playing) {
+    playing=true; root.classList.add('playing'); $('mode-label').textContent=track?'SOUND REACTIVE':'SILENT DEMO';
+    if(document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(()=>{ownedFullscreen=true;}).catch(()=>{});
+    }
+  }
+  paused=false; wakeControls(); $('pause').textContent='Ⅱ'; $('pause').setAttribute('aria-label','Pause');
+  if(track) {
+    try { await Promise.all([audio.prepare(),media.play()]); }
+    catch(e) { media.pause(); paused=true; $('pause').textContent='▶'; $('pause').setAttribute('aria-label','Resume'); console.warn('Playback failed',e); $('mode-label').textContent='PLAYBACK PAUSED'; }
+  }
+}
+async function togglePause() {
+  if(ended) { await begin(true); return; }
+  if(paused) {
+    paused=false; ending=false; lastFrame=0;
+    if(track) {
+      try { await Promise.all([audio.prepare(),media.play()]); }
+      catch { paused=true; }
+    }
+  } else {
+    paused=true; if(track) media.pause();
+  }
+  $('pause').textContent=paused?'▶':'Ⅱ'; $('pause').setAttribute('aria-label',paused?'Resume':'Pause'); wakeControls();
+}
+function finishPlayback() { ending=true; endClock=0; wakeControls(); }
+async function exitShow() {
+  if(track) media.pause();
+  playing=false; paused=false; ending=false; ended=false;
+  root.classList.remove('playing','idle'); $('mode-label').textContent='LIVE PREVIEW';
+  $('new-year').classList.remove('visible'); seedPreview(); lastFrame=0;
+  if(ownedFullscreen && document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
+  ownedFullscreen=false;
+}
+$('music-file').addEventListener('change',async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  const id=++analysisId; track=file; suggested=null; analyzing=true;
+  audio.setFile(file); $('music-name').textContent=file.name;
+  $('start').disabled=true; $('setup-message').textContent='Analyzing your track locally…';
+  try {
+    const result=await analyzeTrack(file); if(id!==analysisId) return;
+    suggested=result;
+    $('setup-message').textContent=result!==null?`Suggested finale at ${result.toFixed(1)}s. Adjust in Show settings.`:'Track ready. Set a finale time in Show settings.';
+  } catch {
+    if(id!==analysisId) return;
+    $('setup-message').textContent='Track analysis unavailable. Set a finale time in Show settings.';
+  } finally {
+    if(id===analysisId) { analyzing=false; $('start').disabled=false; }
+  }
+});
+$('lyrics-file').addEventListener('change',async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  try {
+    const parsed=parseLyrics(await file.text(),file.name);
+    if(!parsed.length) throw Error('No timed lines found');
+    lyrics=parsed; $('lyrics-name').textContent=file.name;
+    $('setup-message').textContent=`${parsed.length} timed lines loaded.`;
+  } catch(e) { $('setup-message').textContent=`Could not read lyrics: ${e.message}`; }
+});
+$('start').addEventListener('click',()=>begin());
+$('pause').addEventListener('click',togglePause);
+$('replay').addEventListener('click',()=>{ if(track) media.pause(); begin(true); });
+$('exit').addEventListener('click',exitShow);
+$('volume').addEventListener('input',e=>audio.setVolume(Number(e.target.value)));
+$('seek').addEventListener('input',e=>{
+  const t=Number(e.target.value);
+  if(track && Number.isFinite(media.duration)) media.currentTime=t; else clock=t;
+  ending=false; ended=false; endClock=0; score.reset(); tracker.reset(); engine.reset(9871); engine.resize(aspect);
+  lastLyric=-2; updateTimeline(t,track?media.duration:60); renderDirty=true; wakeControls();
+});
+$('toggle-lyrics').addEventListener('click',()=>{
+  lyricEnabled=!lyricEnabled; $('toggle-lyrics').setAttribute('aria-pressed',String(lyricEnabled));
+  $('lyrics').classList.toggle('visible',lyricEnabled&&lastLyric>=0); wakeControls();
+});
+$('fullscreen').addEventListener('click',async()=>{
+  try {
+    if(document.fullscreenElement) { await document.exitFullscreen(); ownedFullscreen=false; }
+    else { await document.documentElement.requestFullscreen(); ownedFullscreen=true; }
+  } catch { /* Fullscreen is optional on some mobile browsers. */ }
+  wakeControls();
+});
+media.addEventListener('ended',()=>{ if(playing) finishPlayback(); });
+media.addEventListener('error',()=>{
+  if(track) { $('setup-message').textContent='This audio file could not be played. Choose an MP3 or WAV file.'; if(playing) exitShow(); }
+});
+root.addEventListener('pointermove',wakeControls); root.addEventListener('pointerdown',wakeControls);
+root.addEventListener('focusin',wakeControls);
+document.addEventListener('keydown',e=>{
+  if(playing && e.code==='Space' && !['INPUT','BUTTON','SUMMARY'].includes(document.activeElement?.tagName)) {
+    e.preventDefault(); togglePause();
+  }
+  wakeControls();
+});
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&playing&&!paused&&!ending) togglePause(); });
+init().catch(e=>{console.error(e);$('setup-message').textContent='Unable to initialize the graphics engine.';});

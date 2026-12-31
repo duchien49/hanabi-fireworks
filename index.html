@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b16">
+  <title>Hanabi — New Year Fireworks</title>
+  <link rel="icon" type="image/svg+xml" href="/public/hanabi.svg">
+  <link rel="stylesheet" href="/src/css/style.css">
+</head>
+<body>
+  <main id="experience" class="experience">
+    <div class="atmosphere" aria-hidden="true"></div>
+    <canvas id="stars" class="layer" aria-hidden="true"></canvas>
+    <canvas id="fireworks" class="layer fireworks" aria-label="Interactive fireworks sky"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <header class="masthead">
+      <div class="brand" aria-label="Hanabi Fireworks Studio">
+        <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M24 3v12m0 18v12M3 24h12m18 0h12M9 9l9 9m12 12 9 9M39 9l-9 9M18 30l-9 9"/>
+            <path d="m16 5 3 8m10 22 3 8M5 32l8-3m22-10 8-3M5 16l8 3m22 10 8 3M16 43l3-8m10-22 3-8"/>
+            <circle cx="24" cy="24" r="3"/>
+          </g>
+        </svg>
+        <div><span class="brand-name">HANABI</span><span class="brand-sub">FIREWORKS STUDIO</span></div>
+      </div>
+      <div class="mode-badge"><span class="status-dot"></span><span id="mode-label">LIVE PREVIEW</span></div>
+    </header>
+
+    <section class="intro" aria-labelledby="hero-title">
+      <div class="eyebrow"><span class="rule"></span> NEW YEAR CELEBRATION</div>
+      <h1 id="hero-title">A night to<br><em>remember.</em></h1>
+      <p class="description">An immersive fireworks show, choreographed to your music.</p>
+      <button id="start" class="start-button" type="button">
+        <span>START EXPERIENCE</span>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <p id="start-hint" class="start-hint">Add a track for a music-synced show</p>
+
+      <div class="setup">
+        <div class="section-label">YOUR SHOW FILES</div>
+        <div class="file-grid">
+          <label class="file-card" for="music-file">
+            <span class="file-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18c0 1.4-1.4 2.5-3.1 2.5S3 19.5 3 18.2s1.4-2.5 3.1-2.5c1.2 0 2.2.4 2.9 1.1M20 16c0 1.4-1.4 2.5-3.1 2.5S14 17.5 14 16.2s1.4-2.5 3.1-2.5c1.2 0 2.2.4 2.9 1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="file-copy"><strong>Music track</strong><small id="music-name">MP3 or WAV</small></span><span class="file-plus" aria-hidden="true">+</span>
+            <input id="music-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav">
+          </label>
+          <label class="file-card" for="lyrics-file">
+            <span class="file-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="file-copy"><strong>Lyrics</strong><small id="lyrics-name">LRC or JSON · optional</small></span><span class="file-plus" aria-hidden="true">+</span>
+            <input id="lyrics-file" type="file" accept=".lrc,.json,application/json,text/plain">
+          </label>
+        </div>
+        <details class="settings">
+          <summary>Show settings</summary>
+          <label for="trigger">New Year moment (seconds)</label>
+          <input id="trigger" type="number" min="0" step="0.1" placeholder="Auto from track">
+          <small>Leave blank to select a high-energy moment from the last part of your track.</small>
+        </details>
+        <p id="setup-message" class="setup-message" role="status"></p>
+      </div>
+    </section>
+
+    <div class="preview-caption" aria-hidden="true"><span class="caption-line"></span><span>01 / SKY PREVIEW</span></div>
+    <div id="new-year" class="new-year" aria-hidden="true"><span>HAPPY NEW YEAR</span></div>
+    <div id="lyrics" class="lyrics" aria-live="off"><div id="lyric-current"></div><div id="lyric-next"></div></div>
+
+    <section id="controls" class="controls" aria-label="Playback controls">
+      <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+      <button id="replay" type="button" aria-label="Replay">↻</button>
+      <span id="time" class="time">0:00</span>
+      <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Playback position">
+      <label class="volume-label" for="volume">VOL</label>
+      <input id="volume" type="range" min="0" max="1" step="0.01" value="0.75" aria-label="Volume">
+      <button id="toggle-lyrics" type="button" aria-pressed="true" aria-label="Toggle lyrics">CC</button>
+      <button id="fullscreen" type="button" aria-label="Toggle fullscreen">⛶</button>
+      <button id="exit" type="button" aria-label="Return to setup">×</button>
+    </section>
+    <footer class="footer">
+      <span class="privacy"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4.5" y="8" width="11" height="9" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M7 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.4"/></svg> Files stay on this device</span>
+      <span id="engine-status">INITIALIZING ENGINE</span>
+    </footer>
+  </main>
+  <audio id="audio" preload="metadata"></audio>
+  <script type="module" src="/src/js/app.js"></script>
+</body>
+</html>

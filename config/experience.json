@@ -1,0 +1,8 @@
+{
+  "newYearEvent": {
+    "enabled": true,
+    "triggerTime": null,
+    "duration": 8,
+    "buildUp": 5
+  }
+}
