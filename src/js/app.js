@@ -15,7 +15,8 @@ let previewTime=0, nextPreview=0, previewIndex=0, lastIdle=0, frameAverage=16, q
 let ownedFullscreen=false, renderDirty=true;
 let silentAutoplay=false, awaitingSound=false;
 
-const configReady=fetch('/config/experience.json').then(r=>r.ok?r.json():null).then(v=>{
+const siteUrl=path=>new URL(path.replace(/^\/+/,''),document.baseURI).href;
+const configReady=fetch(siteUrl('config/experience.json')).then(r=>r.ok?r.json():null).then(v=>{
   if(v) config={...config,...v,newYearEvent:{...config.newYearEvent,...v.newYearEvent}};
 }).catch(()=>{});
 
@@ -26,20 +27,22 @@ async function loadBundledShow() {
     root.classList.remove('booting'); return;
   }
   const bundled={name:'Uchiage Hanabi',bundled:true};
-  track=bundled; audio.setUrl(show.track);
+  track=bundled; audio.setUrl(siteUrl(show.track));
   $('music-name').textContent=bundled.name;
   $('start-hint').textContent='Uchiage Hanabi is ready to play';
   root.classList.remove('booting');
   if(show.autoplay) startAutoplay();
   try {
-    const response=await fetch(show.lyrics);
+    const response=await fetch(siteUrl(show.lyrics));
     if(!response.ok) throw Error('Lyrics unavailable');
     const parsed=parseLyrics(await response.text(),show.lyrics);
     if(track===bundled) { lyrics=parsed; $('lyrics-name').textContent='Uchiage Hanabi'; }
   } catch(e) { console.warn('Bundled lyrics could not be loaded',e); }
   if(track!==bundled) return;
-  // Analysis is independent of playback and uses the same local recording.
-  fetch(show.track).then(r=>{if(!r.ok) throw Error('Track unavailable'); return analyzeTrack(r);})
+  // A configured cue already supplies the finale time for this recording.
+  if(Number.isFinite(config.newYearEvent.triggerTime)) return;
+  // Analyze only when a finale time still needs to be suggested.
+  fetch(siteUrl(show.track)).then(r=>{if(!r.ok) throw Error('Track unavailable'); return analyzeTrack(r);})
     .then(t=>{if(track===bundled) suggested=t;}).catch(()=>{});
 }
 
@@ -171,7 +174,7 @@ function frame(now) {
       engine.step(dt);
     } else {
       if((!track||silentAutoplay)&&!ending) {
-        clock+=Math.min(elapsed,.25);
+        clock+=elapsed;
         const length=silentAutoplay?(Number.isFinite(media.duration)?media.duration:293):60;
         if(clock>=length) finishPlayback();
       }
@@ -351,5 +354,7 @@ document.addEventListener('keydown',e=>{
   }
   wakeControls();
 });
-document.addEventListener('visibilitychange',()=>{ if(document.hidden&&playing&&!paused&&!ending) togglePause(); });
+// Media playback continues when the tab is in the background. The show
+// follows the media clock when the page becomes visible again.
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) wakeControls(); });
 init().catch(e=>{console.error(e);$('setup-message').textContent='Unable to initialize the graphics engine.';});

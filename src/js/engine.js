@@ -1,7 +1,7 @@
 const colors=[[1,.18,.12],[1,.65,.22],[.20,.49,1],[.68,.27,1],[1,.91,.71]];
 const cap=24000, stride=10;
 export async function loadWasmEngine() {
-  const response=await fetch('/public/wasm/engine.wasm');
+  const response=await fetch(new URL('../../public/wasm/engine.wasm',import.meta.url));
   if(!response.ok) throw Error('WASM unavailable');
   const compiled=await WebAssembly.compile(await response.arrayBuffer());
   let memory;
