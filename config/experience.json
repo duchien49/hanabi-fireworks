@@ -1,7 +1,12 @@
 {
+  "bundledShow": {
+    "track": "/assets/music/Uchiage_Hanabi.m4a",
+    "lyrics": "/assets/lyrics/uchiage_hanabi.lrc",
+    "autoplay": true
+  },
   "newYearEvent": {
     "enabled": true,
-    "triggerTime": null,
+    "triggerTime": 209.6,
     "duration": 8,
     "buildUp": 5
   }

@@ -43,8 +43,8 @@
         <div class="file-grid">
           <label class="file-card" for="music-file">
             <span class="file-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18c0 1.4-1.4 2.5-3.1 2.5S3 19.5 3 18.2s1.4-2.5 3.1-2.5c1.2 0 2.2.4 2.9 1.1M20 16c0 1.4-1.4 2.5-3.1 2.5S14 17.5 14 16.2s1.4-2.5 3.1-2.5c1.2 0 2.2.4 2.9 1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span class="file-copy"><strong>Music track</strong><small id="music-name">MP3 or WAV</small></span><span class="file-plus" aria-hidden="true">+</span>
-            <input id="music-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav">
+            <span class="file-copy"><strong>Music track</strong><small id="music-name">MP3, WAV or M4A</small></span><span class="file-plus" aria-hidden="true">+</span>
+            <input id="music-file" type="file" accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4">
           </label>
           <label class="file-card" for="lyrics-file">
             <span class="file-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -65,6 +65,10 @@
     <div class="preview-caption" aria-hidden="true"><span class="caption-line"></span><span>01 / SKY PREVIEW</span></div>
     <div id="new-year" class="new-year" aria-hidden="true"><span>HAPPY NEW YEAR</span></div>
     <div id="lyrics" class="lyrics" aria-live="off"><div id="lyric-current"></div><div id="lyric-next"></div></div>
+    <div id="autoplay-prompt" class="autoplay-prompt" hidden>
+      <button id="enable-sound" class="start-button" type="button">ENABLE SOUND &amp; START <span aria-hidden="true">→</span></button>
+      <p>Your browser requires a tap to play audio.</p>
+    </div>
 
     <section id="controls" class="controls" aria-label="Playback controls">
       <button id="pause" type="button" aria-label="Pause">Ⅱ</button>

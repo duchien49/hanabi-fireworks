@@ -11,7 +11,7 @@ export function parseLyrics(text, filename='') {
       for(const t of tags) lines.push({time:Number(t[1])*60+Number(t[2])+Number('0.'+(t[3]||'0'))+offset,text:value});
     }
   }
-  return lines.filter(v=>Number.isFinite(v.time)&&v.text).map(v=>({...v,time:Math.max(0,v.time)})).sort((a,b)=>a.time-b.time);
+  return lines.filter(v=>Number.isFinite(v.time)).map(v=>({...v,time:Math.max(0,v.time)})).sort((a,b)=>a.time-b.time);
 }
 export function lyricIndex(lines,time) {
   let lo=0,hi=lines.length;

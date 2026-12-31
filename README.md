@@ -1,6 +1,6 @@
 # Hanabi — Cinematic Fireworks
 
-Trải nghiệm pháo hoa toàn màn hình, dựng bằng C++17/WebAssembly và WebGL 2. Nhạc và lời được chọn từ máy người dùng. Ứng dụng xử lý các file này trong trình duyệt, không gửi chúng lên máy chủ.
+Trải nghiệm pháo hoa toàn màn hình, dựng bằng C++17/WebAssembly và WebGL 2. Bản nhạc M4A và lời Uchiage Hanabi được cung cấp sẵn trong `assets/`. Có thể chọn file khác từ máy người dùng.
 
 ## Chạy ngay
 
@@ -12,10 +12,9 @@ npm run start
 
 Mở [http://127.0.0.1:5173](http://127.0.0.1:5173). Có thể đổi cổng bằng biến môi trường `PORT`. Máy chủ chỉ lắng nghe trên localhost. Hãy chạy qua HTTP để trình duyệt tải module và WASM.
 
-1. Chọn **Music track** và mở file MP3 hoặc WAV Uchiage Hanabi trên máy.
-2. Chọn **Lyrics** nếu có file LRC hoặc JSON. Có thể bỏ qua.
-3. Mở **Show settings** để kiểm tra hoặc nhập giây xuất hiện HAPPY NEW YEAR.
-4. Nhấn **START EXPERIENCE**. Di chuyển chuột hoặc chạm màn hình để hiện điều khiển. Chạm vào bầu trời để bắn thêm pháo hoa. Nút × đưa về màn hình thiết lập.
+Trang tự nạp bản nhạc và lời, rồi yêu cầu phát khi mở. Nếu trình duyệt chặn âm thanh tự động, nhấn **ENABLE SOUND & START** một lần. Chính sách autoplay do trình duyệt quyết định. Chế độ toàn màn hình cũng có thể cần thao tác của người dùng.
+
+Di chuyển chuột hoặc chạm màn hình để hiện điều khiển. Chạm vào bầu trời để bắn thêm pháo hoa. Nút × đưa về màn hình thiết lập để chọn nhạc MP3, WAV, M4A hoặc lời LRC/JSON khác. Có thể mở `/?setup=1` để vào thẳng màn hình thiết lập.
 
 Nếu chưa chọn nhạc, chương trình chạy màn trình diễn im lặng dài 60 giây để thử đồ họa. Chế độ này dùng các cue được biên soạn sẵn và hiển thị **SILENT DEMO**. Phân tích âm thanh chỉ hoạt động khi có file được phát.
 
@@ -28,11 +27,13 @@ LRC hỗ trợ nhiều timestamp trên một dòng, phần giây thập phân v�
 [00:05.00] [Placeholder — replace with your next line]
 ```
 
-JSON nhận `{"lyrics":[{"time":0,"text":"[Placeholder]"}]}` hoặc một mảng các đối tượng cùng cấu trúc. `time` là số giây từ đầu bài. Có mẫu tại `assets/lyrics/placeholder.json`. Ứng dụng sắp xếp các dòng theo thời gian và hiển thị câu hiện tại cùng câu tiếp theo. Không có lời bài hát có bản quyền đi kèm.
+JSON nhận `{"lyrics":[{"time":0,"text":"[Placeholder]"}]}` hoặc một mảng các đối tượng cùng cấu trúc. `time` là số giây từ đầu bài. Có mẫu tại `assets/lyrics/placeholder.json`. Ứng dụng hiển thị câu hiện tại cùng câu tiếp theo ở cuối màn hình. Một timestamp có nội dung trống sẽ ẩn lời trong đoạn nhạc không có câu hát.
+
+Lời mặc định nằm ở `assets/lyrics/uchiage_hanabi.lrc`, được tạo từ bản Markdown bạn cung cấp. Mốc câu được ước lượng bằng nhận dạng tiếng Nhật cục bộ và đối chiếu nhịp ở outro. Có thể sửa từng mốc trực tiếp trong LRC. Để tái tạo từ bản Markdown và bảng mốc đã rà soát, chạy `node scripts/build-lyrics.mjs`.
 
 ## Thời điểm HAPPY NEW YEAR
 
-Chỉnh `config/experience.json` để đặt `newYearEvent.enabled`, `triggerTime`, `duration` và `buildUp` theo giây. `triggerTime: null` cho phép chương trình đề xuất thời điểm dựa trên năng lượng trung bình của file được chọn trong phần cuối bài. Đây là ước lượng, người dùng nên nghe lại và điều chỉnh trong **Show settings**. Giá trị nhập trên giao diện được ưu tiên hơn cấu hình. Chưa có file Uchiage Hanabi để xác minh một mốc cụ thể.
+Chỉnh `config/experience.json` để đặt `newYearEvent.enabled`, `triggerTime`, `duration` và `buildUp` theo giây. Mốc mặc định 209,6 giây gần đầu điệp khúc cuối của file đã cung cấp. `triggerTime: null` cho phép chương trình đề xuất thời điểm dựa trên năng lượng trung bình. Có thể nhập mốc khác trong **Show settings**.
 
 Sự kiện có giai đoạn chuẩn bị, xuất hiện chữ và các loạt pháo hoa phía sau. Sau khi nhạc kết thúc, hạt còn lại tiếp tục tắt dần. Khi tua hoặc phát lại, lịch sự kiện được tính theo thời gian phát hiện tại.
 

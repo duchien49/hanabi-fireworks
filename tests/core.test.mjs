@@ -16,6 +16,19 @@ test('JSON lyrics are sorted and invalid entries discarded',()=>{
   const l=parseLyrics('{"lyrics":[{"time":5,"text":"B"},{"time":1,"text":"A"},{"time":"bad","text":"X"}]}');
   assert.deepEqual(l.map(x=>x.text),['A','B']);
 });
+test('empty LRC cues clear lyrics during instrumental passages',()=>{
+  const l=parseLyrics('[00:01.00]Line\n[00:04.00]\n[00:08.00]Next','a.lrc');
+  assert.equal(l[lyricIndex(l,5)].text,'');
+  assert.equal(l[lyricIndex(l,9)].text,'Next');
+});
+test('bundled LRC preserves every supplied lyric line and has ordered cues',async()=>{
+  const source=await readFile(new URL('../assets/lyrics/lyrics_uchiage_hanabi.md',import.meta.url),'utf8');
+  const expected=source.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/^\[.*\]$/.test(x));
+  const lrc=await readFile(new URL('../assets/lyrics/uchiage_hanabi.lrc',import.meta.url),'utf8');
+  const cues=parseLyrics(lrc,'uchiage_hanabi.lrc');
+  assert.deepEqual(cues.filter(x=>x.text).map(x=>x.text),expected);
+  assert.ok(cues.every((x,i)=>!i||x.time>=cues[i-1].time));
+});
 test('feature tracker detects a transient and respects cooldown',()=>{
   const tracker=new FeatureTracker(), spectrum=new Uint8Array(1024);
   const raw={bass:.6,mid:.4,treble:.3,rms:.2,spectrum};

@@ -6,6 +6,11 @@ export class AudioController {
     if(this.url) URL.revokeObjectURL(this.url);
     this.url=URL.createObjectURL(file); this.element.src=this.url; this.element.load();
   }
+  setUrl(url) {
+    this.element.pause();
+    if(this.url) URL.revokeObjectURL(this.url);
+    this.url=null; this.element.src=url; this.element.load();
+  }
   async prepare() {
     if(!this.context) {
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;

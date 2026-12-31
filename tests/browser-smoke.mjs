@@ -35,13 +35,41 @@ try {
   const send=(method,params={})=>new Promise((resolve,reject)=>{
     const n=++id; pending.set(n,{resolve,reject}); ws.send(JSON.stringify({id:n,method,params}));
   });
-  const evaluate=async expression=>{
-    const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});
+  const evaluate=async (expression,gesture=true)=>{
+    const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:gesture});
     if(r.exceptionDetails) throw Error(r.exceptionDetails.text);
     return r.result.value;
   };
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  // Opening the normal link loads the bundled recording and timed lyrics.
+  for(let i=0;i<100;i++) {
+    if(await evaluate("!!document.querySelector('#experience.playing')",false)) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("!!document.querySelector('#experience.playing')",false),true);
+  const audioUrl=await evaluate("document.querySelector('#audio').currentSrc || document.querySelector('#audio').src",false);
+  assert.match(audioUrl,/Uchiage_Hanabi\.m4a/);
+  for(let i=0;i<80;i++) {
+    if(await evaluate("!document.querySelector('#autoplay-prompt').hidden || (!document.querySelector('#audio').paused && document.querySelector('#audio').readyState>=2)",false)) break;
+    await sleep(150);
+  }
+  if(await evaluate("!document.querySelector('#autoplay-prompt').hidden",false)) {
+    await evaluate("document.querySelector('#enable-sound').click()");
+  }
+  for(let i=0;i<80;i++) {
+    if(await evaluate("!document.querySelector('#audio').paused && document.querySelector('#audio').readyState>=2",false)) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("document.querySelector('#audio').paused",false),false);
+  await evaluate("document.querySelector('#audio').currentTime=23.5");
+  for(let i=0;i<60;i++) {
+    if(await evaluate("document.querySelector('#lyric-current').textContent.startsWith('Ano hi')")) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("document.querySelector('#lyric-current').textContent.startsWith('Ano hi')"),true);
+  assert.equal(await evaluate("document.querySelector('#lyrics').classList.contains('visible')"),true);
+  await send('Page.navigate',{url:'http://127.0.0.1:5193/?setup=1'});
   for(let i=0;i<100;i++) {
     if((await evaluate("document.querySelector('#engine-status')?.textContent||''")).includes('WASM')) break;
     await sleep(150);
@@ -103,7 +131,7 @@ try {
     };
     WebAssembly.compile=()=>Promise.reject(Error('Test fallback'));
   `});
-  await send('Page.navigate',{url:'http://127.0.0.1:5193/'});
+  await send('Page.navigate',{url:'http://127.0.0.1:5193/?setup=1'});
   let fallback='';
   for(let i=0;i<100;i++) {
     try { fallback=await evaluate("document.querySelector('#engine-status')?.textContent||''"); } catch {}

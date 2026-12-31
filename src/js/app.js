@@ -14,9 +14,30 @@ let playing=false, paused=false, ending=false, ended=false, clock=0, endClock=0,
 let previewTime=0, nextPreview=0, previewIndex=0, lastIdle=0, frameAverage=16, qualityClock=0, recoveryClock=0;
 let ownedFullscreen=false, renderDirty=true;
 
-fetch('/config/experience.json').then(r=>r.ok?r.json():null).then(v=>{
-  if(v?.newYearEvent) config={newYearEvent:{...config.newYearEvent,...v.newYearEvent}};
+const configReady=fetch('/config/experience.json').then(r=>r.ok?r.json():null).then(v=>{
+  if(v) config={...config,...v,newYearEvent:{...config.newYearEvent,...v.newYearEvent}};
 }).catch(()=>{});
+
+async function loadBundledShow() {
+  await configReady;
+  const show=config.bundledShow;
+  if(!show?.track || new URLSearchParams(location.search).has('setup')) return;
+  const bundled={name:'Uchiage Hanabi',bundled:true};
+  track=bundled; audio.setUrl(show.track);
+  $('music-name').textContent=bundled.name;
+  $('start-hint').textContent='Uchiage Hanabi is ready to play';
+  try {
+    const response=await fetch(show.lyrics);
+    if(!response.ok) throw Error('Lyrics unavailable');
+    const parsed=parseLyrics(await response.text(),show.lyrics);
+    if(track===bundled) { lyrics=parsed; $('lyrics-name').textContent='Uchiage Hanabi'; }
+  } catch(e) { console.warn('Bundled lyrics could not be loaded',e); }
+  if(track!==bundled) return;
+  // Analysis is independent of playback and uses the same local recording.
+  fetch(show.track).then(r=>{if(!r.ok) throw Error('Track unavailable'); return analyzeTrack(r);})
+    .then(t=>{if(track===bundled) suggested=t;}).catch(()=>{});
+  if(show.autoplay) begin(false,true);
+}
 
 function eventConfig() {
   const e=config.newYearEvent, input=$('trigger').value.trim();
@@ -87,6 +108,7 @@ async function init() {
   resize(); seedPreview(); updateStatus();
   new ResizeObserver(resize).observe(root);
   requestAnimationFrame(frame);
+  await loadBundledShow();
 }
 function frame(now) {
   const elapsed=lastFrame?(now-lastFrame)/1000:1/60;
@@ -154,26 +176,39 @@ function updateTimeline(t,duration) {
     $('lyric-next').textContent=lyrics[i+1]?.text||'';
     $('lyric-current').animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:400});
   }
-  $('lyrics').classList.toggle('visible',lyricEnabled && i>=0);
+  $('lyrics').classList.toggle('visible',lyricEnabled && i>=0 && !!lyrics[i]?.text);
 }
 function resetShow() {
   engine.reset(9871); engine.resize(aspect); tracker.reset(); score.reset();
   clock=0; endClock=0; ending=false; ended=false; lastLyric=-2;
   $('new-year').classList.remove('visible'); lastFrame=0; renderDirty=true;
 }
-async function begin(replay=false) {
+async function begin(replay=false,automatic=false) {
   if(!engine||analyzing) return;
+  const needsGesture=!$('autoplay-prompt').hidden;
+  $('autoplay-prompt').hidden=true;
   if(replay||!playing) { resetShow(); if(track) media.currentTime=0; }
   if(!playing) {
     playing=true; root.classList.add('playing'); $('mode-label').textContent=track?'SOUND REACTIVE':'SILENT DEMO';
-    if(document.documentElement.requestFullscreen && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(()=>{ownedFullscreen=true;}).catch(()=>{});
-    }
+  }
+  if(!automatic && (needsGesture||!replay) && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen().then(()=>{ownedFullscreen=true;}).catch(()=>{});
   }
   paused=false; wakeControls(); $('pause').textContent='Ⅱ'; $('pause').setAttribute('aria-label','Pause');
+  $('mode-label').textContent=track?'SOUND REACTIVE':'SILENT DEMO';
   if(track) {
-    try { await Promise.all([audio.prepare(),media.play()]); }
-    catch(e) { media.pause(); paused=true; $('pause').textContent='▶'; $('pause').setAttribute('aria-label','Resume'); console.warn('Playback failed',e); $('mode-label').textContent='PLAYBACK PAUSED'; }
+    try {
+      if(automatic) {
+        paused=true;
+        await media.play();
+        await Promise.race([audio.prepare(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Audio context needs activation')),1000))]);
+        paused=false; wakeControls();
+      } else await Promise.all([audio.prepare(),media.play()]);
+    } catch(e) {
+      media.pause(); paused=true; $('pause').textContent='▶'; $('pause').setAttribute('aria-label','Resume');
+      console.warn('Playback requires activation',e); $('mode-label').textContent='PLAYBACK PAUSED';
+      $('autoplay-prompt').hidden=false;
+    }
   }
 }
 async function togglePause() {
@@ -194,6 +229,7 @@ async function exitShow() {
   if(track) media.pause();
   playing=false; paused=false; ending=false; ended=false;
   root.classList.remove('playing','idle'); $('mode-label').textContent='LIVE PREVIEW';
+  $('autoplay-prompt').hidden=true;
   $('new-year').classList.remove('visible'); seedPreview(); lastFrame=0;
   if(ownedFullscreen && document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
   ownedFullscreen=false;
@@ -224,6 +260,7 @@ $('lyrics-file').addEventListener('change',async e=>{
   } catch(e) { $('setup-message').textContent=`Could not read lyrics: ${e.message}`; }
 });
 $('start').addEventListener('click',()=>begin());
+$('enable-sound').addEventListener('click',()=>begin(true));
 $('pause').addEventListener('click',togglePause);
 $('replay').addEventListener('click',()=>{ if(track) media.pause(); begin(true); });
 $('exit').addEventListener('click',exitShow);
@@ -236,7 +273,7 @@ $('seek').addEventListener('input',e=>{
 });
 $('toggle-lyrics').addEventListener('click',()=>{
   lyricEnabled=!lyricEnabled; $('toggle-lyrics').setAttribute('aria-pressed',String(lyricEnabled));
-  $('lyrics').classList.toggle('visible',lyricEnabled&&lastLyric>=0); wakeControls();
+  $('lyrics').classList.toggle('visible',lyricEnabled&&lastLyric>=0&&!!lyrics[lastLyric]?.text); wakeControls();
 });
 $('fullscreen').addEventListener('click',async()=>{
   try {
