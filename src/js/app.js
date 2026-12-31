@@ -13,6 +13,7 @@ let lyrics=[], lyricEnabled=true, lastLyric=-2, track=null, suggested=null, anal
 let playing=false, paused=false, ending=false, ended=false, clock=0, endClock=0, lastFrame=0;
 let previewTime=0, nextPreview=0, previewIndex=0, lastIdle=0, frameAverage=16, qualityClock=0, recoveryClock=0;
 let ownedFullscreen=false, renderDirty=true;
+let silentAutoplay=false, awaitingSound=false;
 
 const configReady=fetch('/config/experience.json').then(r=>r.ok?r.json():null).then(v=>{
   if(v) config={...config,...v,newYearEvent:{...config.newYearEvent,...v.newYearEvent}};
@@ -21,11 +22,15 @@ const configReady=fetch('/config/experience.json').then(r=>r.ok?r.json():null).t
 async function loadBundledShow() {
   await configReady;
   const show=config.bundledShow;
-  if(!show?.track || new URLSearchParams(location.search).has('setup')) return;
+  if(!show?.track || new URLSearchParams(location.search).has('setup')) {
+    root.classList.remove('booting'); return;
+  }
   const bundled={name:'Uchiage Hanabi',bundled:true};
   track=bundled; audio.setUrl(show.track);
   $('music-name').textContent=bundled.name;
   $('start-hint').textContent='Uchiage Hanabi is ready to play';
+  root.classList.remove('booting');
+  if(show.autoplay) startAutoplay();
   try {
     const response=await fetch(show.lyrics);
     if(!response.ok) throw Error('Lyrics unavailable');
@@ -36,7 +41,45 @@ async function loadBundledShow() {
   // Analysis is independent of playback and uses the same local recording.
   fetch(show.track).then(r=>{if(!r.ok) throw Error('Track unavailable'); return analyzeTrack(r);})
     .then(t=>{if(track===bundled) suggested=t;}).catch(()=>{});
-  if(show.autoplay) begin(false,true);
+}
+
+// Start the show immediately. Browsers may allow muted playback while
+// requiring a gesture for audible playback.
+async function startAutoplay() {
+  playing=true; paused=false; root.classList.add('playing');
+  $('mode-label').textContent='SOUND REACTIVE'; wakeControls();
+  media.muted=false;
+  try {
+    await media.play();
+    audio.prepare().catch(()=>{});
+    return;
+  } catch { /* Try the browser's muted autoplay path. */ }
+  if(!playing || !track?.bundled) return;
+  await startMutedShow();
+}
+async function startMutedShow() {
+  awaitingSound=true; media.muted=true;
+  root.classList.add('needs-sound'); $('sound-on').hidden=false;
+  $('mode-label').textContent='SKY SHOW';
+  try { await media.play(); }
+  catch { silentAutoplay=true; clock=0; }
+}
+async function enableSound() {
+  // This handler is a user activation, so it can unlock audio on browsers
+  // that block unmuted autoplay.
+  media.currentTime=0; media.muted=false;
+  const prepared=audio.prepare().catch(()=>{});
+  try {
+    await media.play();
+    silentAutoplay=false; awaitingSound=false; paused=false; ending=false; ended=false;
+    root.classList.remove('needs-sound'); $('sound-on').hidden=true;
+    $('mode-label').textContent='SOUND REACTIVE';
+    if(engine) resetShow();
+    wakeControls(); await prepared;
+  } catch {
+    media.muted=true;
+    if(!silentAutoplay) media.play().catch(()=>{silentAutoplay=true; clock=0;});
+  }
 }
 
 function eventConfig() {
@@ -102,13 +145,16 @@ function seedPreview() {
   previewTime=0; nextPreview=2.1; previewIndex=0;
 }
 async function init() {
+  const bundledReady=loadBundledShow();
   renderer=createRenderer($('fireworks')); bindSky();
   try { engine=await loadWasmEngine(); }
   catch(e) { console.warn('Using JavaScript engine',e); engine=new FallbackEngine(); }
-  resize(); seedPreview(); updateStatus();
+  resize();
+  if(playing) resetShow(); else seedPreview();
+  updateStatus();
   new ResizeObserver(resize).observe(root);
   requestAnimationFrame(frame);
-  await loadBundledShow();
+  await bundledReady;
 }
 function frame(now) {
   const elapsed=lastFrame?(now-lastFrame)/1000:1/60;
@@ -124,7 +170,11 @@ function frame(now) {
       }
       engine.step(dt);
     } else {
-      if(!track&&!ending) { clock+=dt; if(clock>=60) finishPlayback(); }
+      if((!track||silentAutoplay)&&!ending) {
+        clock+=Math.min(elapsed,.25);
+        const length=silentAutoplay?(Number.isFinite(media.duration)?media.duration:293):60;
+        if(clock>=length) finishPlayback();
+      }
       if(ending) {
         endClock+=dt;
         if(endClock>2.5) {
@@ -133,8 +183,8 @@ function frame(now) {
           $('mode-label').textContent='SHOW COMPLETE';
         }
       }
-      const t=track?(Number.isFinite(media.currentTime)?media.currentTime:0):clock;
-      const duration=track?media.duration:60;
+      const t=track&&!silentAutoplay?(Number.isFinite(media.currentTime)?media.currentTime:0):clock;
+      const duration=track?(Number.isFinite(media.duration)?media.duration:293):60;
       if(!ending) {
         const features=track?tracker.update(audio.read(),t,dt):null;
         const event=eventConfig();
@@ -183,31 +233,25 @@ function resetShow() {
   clock=0; endClock=0; ending=false; ended=false; lastLyric=-2;
   $('new-year').classList.remove('visible'); lastFrame=0; renderDirty=true;
 }
-async function begin(replay=false,automatic=false) {
+async function begin(replay=false) {
   if(!engine||analyzing) return;
-  const needsGesture=!$('autoplay-prompt').hidden;
-  $('autoplay-prompt').hidden=true;
+  if(replay && awaitingSound) { await enableSound(); return; }
   if(replay||!playing) { resetShow(); if(track) media.currentTime=0; }
   if(!playing) {
     playing=true; root.classList.add('playing'); $('mode-label').textContent=track?'SOUND REACTIVE':'SILENT DEMO';
   }
-  if(!automatic && (needsGesture||!replay) && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+  if(!replay && document.documentElement.requestFullscreen && !document.fullscreenElement) {
     document.documentElement.requestFullscreen().then(()=>{ownedFullscreen=true;}).catch(()=>{});
   }
   paused=false; wakeControls(); $('pause').textContent='Ⅱ'; $('pause').setAttribute('aria-label','Pause');
   $('mode-label').textContent=track?'SOUND REACTIVE':'SILENT DEMO';
   if(track) {
     try {
-      if(automatic) {
-        paused=true;
-        await media.play();
-        await Promise.race([audio.prepare(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Audio context needs activation')),1000))]);
-        paused=false; wakeControls();
-      } else await Promise.all([audio.prepare(),media.play()]);
+      media.muted=false;
+      await media.play(); audio.prepare().catch(()=>{});
     } catch(e) {
-      media.pause(); paused=true; $('pause').textContent='▶'; $('pause').setAttribute('aria-label','Resume');
-      console.warn('Playback requires activation',e); $('mode-label').textContent='PLAYBACK PAUSED';
-      $('autoplay-prompt').hidden=false;
+      console.warn('Audible playback requires activation',e);
+      await startMutedShow();
     }
   }
 }
@@ -215,21 +259,22 @@ async function togglePause() {
   if(ended) { await begin(true); return; }
   if(paused) {
     paused=false; ending=false; lastFrame=0;
-    if(track) {
+    if(track && !silentAutoplay) {
       try { await Promise.all([audio.prepare(),media.play()]); }
       catch { paused=true; }
     }
   } else {
-    paused=true; if(track) media.pause();
+    paused=true; if(track && !silentAutoplay) media.pause();
   }
   $('pause').textContent=paused?'▶':'Ⅱ'; $('pause').setAttribute('aria-label',paused?'Resume':'Pause'); wakeControls();
 }
 function finishPlayback() { ending=true; endClock=0; wakeControls(); }
 async function exitShow() {
   if(track) media.pause();
+  media.muted=false; silentAutoplay=false; awaitingSound=false;
+  root.classList.remove('needs-sound'); $('sound-on').hidden=true;
   playing=false; paused=false; ending=false; ended=false;
   root.classList.remove('playing','idle'); $('mode-label').textContent='LIVE PREVIEW';
-  $('autoplay-prompt').hidden=true;
   $('new-year').classList.remove('visible'); seedPreview(); lastFrame=0;
   if(ownedFullscreen && document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
   ownedFullscreen=false;
@@ -260,14 +305,14 @@ $('lyrics-file').addEventListener('change',async e=>{
   } catch(e) { $('setup-message').textContent=`Could not read lyrics: ${e.message}`; }
 });
 $('start').addEventListener('click',()=>begin());
-$('enable-sound').addEventListener('click',()=>begin(true));
+$('sound-on').addEventListener('click',enableSound);
 $('pause').addEventListener('click',togglePause);
 $('replay').addEventListener('click',()=>{ if(track) media.pause(); begin(true); });
 $('exit').addEventListener('click',exitShow);
 $('volume').addEventListener('input',e=>audio.setVolume(Number(e.target.value)));
 $('seek').addEventListener('input',e=>{
   const t=Number(e.target.value);
-  if(track && Number.isFinite(media.duration)) media.currentTime=t; else clock=t;
+  if(track && !silentAutoplay && Number.isFinite(media.duration)) media.currentTime=t; else clock=t;
   ending=false; ended=false; endClock=0; score.reset(); tracker.reset(); engine.reset(9871); engine.resize(aspect);
   lastLyric=-2; updateTimeline(t,track?media.duration:60); renderDirty=true; wakeControls();
 });
@@ -284,11 +329,23 @@ $('fullscreen').addEventListener('click',async()=>{
 });
 media.addEventListener('ended',()=>{ if(playing) finishPlayback(); });
 media.addEventListener('error',()=>{
-  if(track) { $('setup-message').textContent='This audio file could not be played. Choose an MP3 or WAV file.'; if(playing) exitShow(); }
+  if(track?.bundled && playing) {
+    silentAutoplay=true; clock=0; awaitingSound=false;
+    root.classList.remove('needs-sound'); $('sound-on').hidden=true;
+    $('mode-label').textContent='AUDIO UNAVAILABLE';
+  } else if(track) {
+    $('setup-message').textContent='This audio file could not be played. Choose an MP3, WAV or M4A file.';
+    if(playing) exitShow();
+  }
 });
-root.addEventListener('pointermove',wakeControls); root.addEventListener('pointerdown',wakeControls);
+root.addEventListener('pointermove',wakeControls);
+root.addEventListener('pointerdown',()=>{
+  wakeControls();
+  if(track && !media.muted && !silentAutoplay && !media.paused) audio.prepare().catch(()=>{});
+});
 root.addEventListener('focusin',wakeControls);
 document.addEventListener('keydown',e=>{
+  if(track && !media.muted && !silentAutoplay && !media.paused) audio.prepare().catch(()=>{});
   if(playing && e.code==='Space' && !['INPUT','BUTTON','SUMMARY'].includes(document.activeElement?.tagName)) {
     e.preventDefault(); togglePause();
   }

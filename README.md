@@ -12,7 +12,7 @@ npm run start
 
 Mở [http://127.0.0.1:5173](http://127.0.0.1:5173). Có thể đổi cổng bằng biến môi trường `PORT`. Máy chủ chỉ lắng nghe trên localhost. Hãy chạy qua HTTP để trình duyệt tải module và WASM.
 
-Trang tự nạp bản nhạc và lời, rồi yêu cầu phát khi mở. Nếu trình duyệt chặn âm thanh tự động, nhấn **ENABLE SOUND & START** một lần. Chính sách autoplay do trình duyệt quyết định. Chế độ toàn màn hình cũng có thể cần thao tác của người dùng.
+Mở trang là màn pháo hoa và lịch lyrics tự chạy. Trang yêu cầu phát nhạc có tiếng ngay khi nạp. Nếu trình duyệt cho phép autoplay, nhạc phát ngay. Nếu trình duyệt chặn, màn trình diễn tiếp tục và hiện nút **Bật âm thanh từ đầu** ở góc trên. Nhấn nút đó sẽ phát lại bài từ đầu có tiếng. Có thể cấp quyền autoplay cho trang trong cài đặt trình duyệt nếu trình duyệt hỗ trợ. Chế độ toàn màn hình cũng có thể cần thao tác của người dùng.
 
 Di chuyển chuột hoặc chạm màn hình để hiện điều khiển. Chạm vào bầu trời để bắn thêm pháo hoa. Nút × đưa về màn hình thiết lập để chọn nhạc MP3, WAV, M4A hoặc lời LRC/JSON khác. Có thể mở `/?setup=1` để vào thẳng màn hình thiết lập.
 

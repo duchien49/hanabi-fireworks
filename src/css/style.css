@@ -89,9 +89,10 @@ h1 em { font-weight: 400; color: #f4d6a1; }
 .playing.idle .lyrics { bottom: max(24px, env(safe-area-inset-bottom)); }
 #lyric-current { font: 400 clamp(17px, 1.8vw, 27px)/1.35 Georgia, serif; color: #fff0cc; }
 #lyric-next { font-size: clamp(12px, 1.15vw, 17px); color: #a5a7b5; margin-top: 5px; }
-.autoplay-prompt { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; width: max-content; max-width: 90%; padding: 20px; border-radius: 10px; background: #0b1020d9; border: 1px solid #e8bd7940; backdrop-filter: blur(12px); }
-.autoplay-prompt[hidden] { display: none; }
-.autoplay-prompt p { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+.booting .intro, .booting .preview-caption, .booting .footer { visibility: hidden; }
+.sound-on { position: absolute; top: clamp(24px,4.2vh,52px); right: var(--edge); z-index: 5; padding: 11px 17px; border: 1px solid #e8bd7970; border-radius: 30px; background: #151929e8; color: var(--gold); font-size: 13px; }
+.sound-on[hidden] { display: none; }
+.needs-sound .mode-badge { display: none; }
 .new-year { inset: 0; display: grid; place-items: center; pointer-events: none; }
 .new-year span { font: 400 clamp(36px, 8vw, 140px)/1.1 Georgia, serif; letter-spacing: .07em; text-align: center; color: #ffe3a3; text-shadow: 0 0 14px #eaa94f80, 0 0 55px #f8b94b60; }
 .playing .new-year.visible { opacity: 1; visibility: visible; animation: reveal 1.2s ease both; }

@@ -51,17 +51,18 @@ try {
   const audioUrl=await evaluate("document.querySelector('#audio').currentSrc || document.querySelector('#audio').src",false);
   assert.match(audioUrl,/Uchiage_Hanabi\.m4a/);
   for(let i=0;i<80;i++) {
-    if(await evaluate("!document.querySelector('#autoplay-prompt').hidden || (!document.querySelector('#audio').paused && document.querySelector('#audio').readyState>=2)",false)) break;
+    if(await evaluate("!document.querySelector('#sound-on').hidden || (!document.querySelector('#audio').paused && document.querySelector('#audio').readyState>=2)",false)) break;
     await sleep(150);
   }
-  if(await evaluate("!document.querySelector('#autoplay-prompt').hidden",false)) {
-    await evaluate("document.querySelector('#enable-sound').click()");
+  if(await evaluate("!document.querySelector('#sound-on').hidden",false)) {
+    await evaluate("document.querySelector('#sound-on').click()");
   }
   for(let i=0;i<80;i++) {
     if(await evaluate("!document.querySelector('#audio').paused && document.querySelector('#audio').readyState>=2",false)) break;
     await sleep(150);
   }
   assert.equal(await evaluate("document.querySelector('#audio').paused",false),false);
+  assert.equal(await evaluate("document.querySelector('#audio').muted",false),false);
   await evaluate("document.querySelector('#audio').currentTime=23.5");
   for(let i=0;i<60;i++) {
     if(await evaluate("document.querySelector('#lyric-current').textContent.startsWith('Ano hi')")) break;
@@ -69,6 +70,39 @@ try {
   }
   assert.equal(await evaluate("document.querySelector('#lyric-current').textContent.startsWith('Ano hi')"),true);
   assert.equal(await evaluate("document.querySelector('#lyrics').classList.contains('visible')"),true);
+  // Simulate a browser that blocks audible autoplay. The show and lyrics
+  // should still run immediately, with only a sound control offered.
+  const policy=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function() {
+      if(!this.muted && !window.allowSound) return Promise.reject(new DOMException('Blocked','NotAllowedError'));
+      return play.call(this);
+    };
+  `});
+  await send('Page.navigate',{url:'http://127.0.0.1:5193/'});
+  for(let i=0;i<100;i++) {
+    if(await evaluate("!!document.querySelector('#experience.playing.needs-sound')",false)) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("!!document.querySelector('#experience.playing.needs-sound')",false),true);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.intro')).display",false),'none');
+  for(let i=0;i<60;i++) {
+    if(await evaluate("Number(document.querySelector('#seek').max)>43",false)) break;
+    await sleep(150);
+  }
+  await evaluate("document.querySelector('#seek').value=43; document.querySelector('#seek').dispatchEvent(new Event('input'))",false);
+  for(let i=0;i<60;i++) {
+    if(await evaluate("document.querySelector('#lyrics').classList.contains('visible')",false)) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("document.querySelector('#lyrics').classList.contains('visible')",false),true);
+  await evaluate("window.allowSound=true; document.querySelector('#sound-on').click()");
+  for(let i=0;i<60;i++) {
+    if(await evaluate("!document.querySelector('#audio').muted && !document.querySelector('#audio').paused",false)) break;
+    await sleep(150);
+  }
+  assert.equal(await evaluate("document.querySelector('#audio').muted",false),false);
+  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:policy.identifier});
   await send('Page.navigate',{url:'http://127.0.0.1:5193/?setup=1'});
   for(let i=0;i<100;i++) {
     if((await evaluate("document.querySelector('#engine-status')?.textContent||''")).includes('WASM')) break;

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/src/css/style.css">
 </head>
 <body>
-  <main id="experience" class="experience">
+  <main id="experience" class="experience booting">
     <div class="atmosphere" aria-hidden="true"></div>
     <canvas id="stars" class="layer" aria-hidden="true"></canvas>
     <canvas id="fireworks" class="layer fireworks" aria-label="Interactive fireworks sky"></canvas>
@@ -65,10 +65,7 @@
     <div class="preview-caption" aria-hidden="true"><span class="caption-line"></span><span>01 / SKY PREVIEW</span></div>
     <div id="new-year" class="new-year" aria-hidden="true"><span>HAPPY NEW YEAR</span></div>
     <div id="lyrics" class="lyrics" aria-live="off"><div id="lyric-current"></div><div id="lyric-next"></div></div>
-    <div id="autoplay-prompt" class="autoplay-prompt" hidden>
-      <button id="enable-sound" class="start-button" type="button">ENABLE SOUND &amp; START <span aria-hidden="true">→</span></button>
-      <p>Your browser requires a tap to play audio.</p>
-    </div>
+    <button id="sound-on" class="sound-on" type="button" hidden>Bật âm thanh từ đầu</button>
 
     <section id="controls" class="controls" aria-label="Playback controls">
       <button id="pause" type="button" aria-label="Pause">Ⅱ</button>

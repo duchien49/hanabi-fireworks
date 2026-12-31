@@ -16,6 +16,10 @@ export class AudioController {
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass) throw Error('Web Audio is unavailable');
       this.context=new AudioContextClass();
+    }
+    if(this.context.state==='suspended') await this.context.resume();
+    // Leave native playback connected until the context can actually run.
+    if(!this.source && this.context.state==='running') {
       this.element.volume=1;
       this.source=this.context.createMediaElementSource(this.element);
       this.analyser=this.context.createAnalyser(); this.analyser.fftSize=2048;
@@ -25,7 +29,6 @@ export class AudioController {
       this.frequency=new Uint8Array(this.analyser.frequencyBinCount);
       this.wave=new Float32Array(this.analyser.fftSize);
     }
-    if(this.context.state==='suspended') await this.context.resume();
   }
   setVolume(v) {
     this.volume=v;
